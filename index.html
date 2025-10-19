@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>D-TV</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-gray-800 p-4 flex justify-between items-center shadow-md">
+    <h1 class="text-3xl font-extrabold">
+      <span class="text-red-600">D</span><span class="text-white">-TV</span>
+    </h1>
+    <button onclick="carregarTudo()" class="bg-blue-600 hover:bg-blue-500 px-3 py-1 rounded text-sm">🔄 Atualizar</button>
+  </header>
+
+  <!-- Busca -->
+  <section class="p-4 bg-gray-800 flex items-center gap-3 sticky top-0 z-10">
+    <input id="campoBusca" type="text" placeholder="🔍 Buscar canais..."
+           class="flex-1 p-2 rounded bg-gray-700 border border-gray-600 focus:outline-none focus:ring focus:ring-blue-500 text-gray-100">
+    <button onclick="buscarConteudo()" class="bg-green-600 hover:bg-green-500 px-4 py-2 rounded">Buscar</button>
+  </section>
+
+  <!-- Resultados da busca -->
+  <section id="resultado-busca" class="p-4 hidden">
+    <h2 class="text-2xl font-semibold mb-3">🔎 Resultados da Busca</h2>
+    <div id="lista-busca" class="flex space-x-4 overflow-x-auto pb-2"></div>
+  </section>
+
+  <!-- Conteúdo -->
+  <main id="conteudo" class="flex-1 p-4 space-y-8 overflow-y-auto">
+    <section>
+      <h2 class="text-2xl font-semibold mb-3">📺 Todos os Canais</h2>
+      <div id="recentes" class="grid grid-cols-2 gap-4"></div>
+    </section>
+  </main>
+
+  <!-- Player interno -->
+  <div id="player-container" class="fixed inset-0 bg-black bg-opacity-90 hidden flex flex-col justify-center items-center z-50">
+    <video id="player" controls autoplay class="w-[80%] max-w-2xl rounded-lg shadow-lg"></video>
+    <div class="flex gap-2 mt-2">
+      <button onclick="fecharPlayer()" class="bg-red-600 hover:bg-red-500 px-6 py-2 rounded text-white font-semibold">✖ Fechar</button>
+    </div>
+  </div>
+
+  <footer class="bg-gray-800 p-3 text-center text-sm text-gray-400">
+    © 2025 - D-TV
+  </footer>
+
+  <script>
+    // 🔥 Firebase Config
+    const firebaseConfig = {
+      apiKey: "AIzaSyASJo9KCGPyq7Z7R-p1-Uh4Kfudwqr7RBQ",
+      authDomain: "jogoonline-e2308.firebaseapp.com",
+      databaseURL: "https://jogoonline-e2308-default-rtdb.firebaseio.com",
+      projectId: "jogoonline-e2308",
+      storageBucket: "jogoonline-e2308.firebasestorage.app",
+      messagingSenderId: "758980829251",
+      appId: "1:758980829251:web:bac976288ef95e8b2534f6"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // 🎥 Player
+    const player = document.getElementById("player");
+    function abrirPlayer(link) {
+      const container = document.getElementById("player-container");
+      player.src = link;
+      container.classList.remove("hidden");
+      player.play();
+
+      // 🚀 Entrar automaticamente em tela cheia
+      if (player.requestFullscreen) {
+        player.requestFullscreen();
+      } else if (player.webkitRequestFullscreen) {
+        player.webkitRequestFullscreen();
+      } else if (player.msRequestFullscreen) {
+        player.msRequestFullscreen();
+      }
+    }
+
+    function fecharPlayer() {
+      const container = document.getElementById("player-container");
+      player.pause();
+      player.src = "";
+      container.classList.add("hidden");
+    }
+
+    // 🧱 Cria cards de conteúdo
+    function criarCard(item) {
+      const div = document.createElement("div");
+      div.className = "bg-gray-800 rounded-xl shadow-md hover:scale-105 transition-transform";
+      div.innerHTML = `
+        <div class="p-2">
+          <img src="${item.imagem}" alt="${item.titulo}" class="w-full h-32 object-cover rounded-md mb-1">
+          <h3 class="font-semibold text-base">${item.titulo}</h3>
+          ${item.descricao ? `<p class="text-gray-500 text-xs mb-1">${item.descricao}</p>` : ""}
+          <button onclick="abrirPlayer('${item.link}')" class="bg-red-600 hover:bg-red-500 px-3 py-1 rounded text-xs text-white w-full">▶ Assistir</button>
+        </div>
+      `;
+      return div;
+    }
+
+    // 📺 Todos os canais
+    function carregarRecentes() {
+      const container = document.getElementById("recentes");
+      container.innerHTML = "<p class='text-gray-400'>Carregando...</p>";
+
+      db.ref("conteudos").once("value", snap => {
+        let todos = [];
+        snap.forEach(categoria => {
+          categoria.forEach(item => {
+            todos.push({ ...item.val(), data: item.key });
+          });
+        });
+
+        container.innerHTML = "";
+        if (todos.length === 0) {
+          container.innerHTML = "<p class='text-gray-500'>Nenhum canal disponível.</p>";
+          return;
+        }
+
+        todos.reverse().forEach(item => {
+          container.appendChild(criarCard(item));
+        });
+      });
+    }
+
+    // 🔍 Busca
+    function buscarConteudo() {
+      const termo = document.getElementById("campoBusca").value.trim().toLowerCase();
+      const secaoBusca = document.getElementById("resultado-busca");
+      const lista = document.getElementById("lista-busca");
+
+      if (termo === "") {
+        secaoBusca.classList.add("hidden");
+        return;
+      }
+
+      lista.innerHTML = "<p class='text-gray-400'>Procurando...</p>";
+      secaoBusca.classList.remove("hidden");
+
+      db.ref("conteudos").once("value", snap => {
+        lista.innerHTML = "";
+        let resultados = [];
+
+        snap.forEach(categoria => {
+          categoria.forEach(item => {
+            const data = item.val();
+            if (
+              data.titulo.toLowerCase().includes(termo) ||
+              (data.descricao && data.descricao.toLowerCase().includes(termo))
+            ) {
+              resultados.push(data);
+            }
+          });
+        });
+
+        if (resultados.length === 0) {
+          lista.innerHTML = "<p class='text-gray-500'>Nenhum resultado encontrado.</p>";
+          return;
+        }
+
+        resultados.forEach(item => {
+          lista.appendChild(criarCard(item));
+        });
+      });
+    }
+
+    // 🔁 Atualiza tudo
+    function carregarTudo() {
+      carregarRecentes();
+    }
+
+    document.getElementById("campoBusca").addEventListener("keydown", e => {
+      if (e.key === "Enter") buscarConteudo();
+    });
+
+    carregarTudo();
+  </script>
+</body>
+</html>
